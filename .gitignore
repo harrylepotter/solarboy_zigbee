@@ -1,0 +1,10 @@
+__pycache__/
+build/
+.venv/
+*.bin
+*.pem
+envoy*.json
+SITE.local.md
+.env
+.env.*
+.DS_Store

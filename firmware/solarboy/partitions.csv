@@ -1,0 +1,9 @@
+# 4 MiB. Keep the SDK's Zigbee storage offsets across firmware updates.
+# Name,Type,SubType,Offset,Size
+nvs,data,nvs,0x9000,0x5000
+otadata,data,ota,0xe000,0x2000
+app0,app,ota_0,0x10000,0x380000
+envoy_cfg,data,0x40,0x390000,0x4000
+zb_storage,data,fat,0x3eb000,0x4000
+zb_fct,data,fat,0x3ef000,0x1000
+coredump,data,coredump,0x3f0000,0x10000

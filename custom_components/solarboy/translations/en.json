@@ -1,0 +1,25 @@
+{
+  "title": "Solarboy",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Configure Solarboy",
+        "data": {
+          "bridge_ieee": "Solarboy bridge IEEE address",
+          "envoy_entry": "Envoy LAN integration",
+          "price": "Feed-in price",
+          "soc": "Battery state of charge",
+          "battery": "Battery power (negative while charging)",
+          "load": "Household load"
+        }
+      }
+    },
+    "error": {
+      "invalid_ieee": "Enter the bridge’s eight-byte Zigbee IEEE address."
+    },
+    "abort": {
+      "already_configured": "Solarboy is already configured.",
+      "no_envoy": "Set up the Enphase Envoy integration for the LAN fallback first."
+    }
+  }
+}

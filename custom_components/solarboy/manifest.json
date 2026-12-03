@@ -1,0 +1,13 @@
+{
+  "domain": "solarboy",
+  "name": "Solarboy",
+  "codeowners": [],
+  "config_flow": true,
+  "after_dependencies": [
+    "zha",
+    "enphase_envoy"
+  ],
+  "integration_type": "service",
+  "iot_class": "local_polling",
+  "version": "1.0.0"
+}
