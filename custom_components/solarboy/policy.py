@@ -68,7 +68,15 @@ def calculate(feedback: Feedback, price: float, soc: float, battery_w: float,
                 allowance = min(5000.0, charge + 250.0)
         allowance = min(allowance, 5000.0 * min(1.0, (98.0 - soc) / 3.0))
     if feedback.solar is not None and feedback.grid is not None:
-        target = feedback.solar + feedback.grid + 100 + max(0.0, allowance - charge)
+        site_demand = feedback.solar + feedback.grid
+        headroom = 100 + max(0.0, allowance - charge)
+        if (battery_w > 0 and load_w is not None and isfinite(load_w)
+                and feedback.grid >= -headroom):
+            # The Powerwall can serve an appliance while the grid meter stays flat.
+            # Cover only the part missing from net demand. A fresh export above
+            # headroom takes precedence over the slower Powerwall measurements.
+            site_demand += min(battery_w, max(0.0, load_w - site_demand))
+        target = site_demand + headroom
     elif load_w is not None and isfinite(load_w):
         target = load_w + 100 + allowance
     else:

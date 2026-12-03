@@ -138,13 +138,30 @@ class Controller(DataUpdateCoordinator[View]):
         price = self.input_value("price")
         if not limiting(price, data.enabled):
             return Decision(None, None, Probe()), price, None
-        load = self.input_value("load") if data.solar is None else None
         soc, battery = self.input_value("soc"), self.input_value("battery")
+        load = None
+        if data.solar is None:
+            load = self.input_value("load")
+        elif battery > 0:
+            load = self.fresh_household_load()
         decision = calculate(data, price, soc, battery, load, self.probe, monotonic())
         inputs = {"solar_w": data.solar, "grid_w": data.grid, "load_w": load,
                   "battery_w": battery, "soc": soc, "previous_limit_w": data.limit,
                   "gateway_enabled": data.enabled, "sample_unix": data.stamp}
         return decision, price, inputs
+
+    def fresh_household_load(self):
+        # These Powerwall sensors report about once a minute. An old discharge
+        # reading must not keep a higher production limit after an appliance stops.
+        now = dt_util.utcnow()
+        for key in ("battery", "load"):
+            state = self.hass.states.get(self.entry.data[key])
+            if state is None or not 0 <= (now - state.last_reported).total_seconds() <= 90:
+                return None
+        try:
+            return self.input_value("load")
+        except ValueError:
+            return None
 
     async def update_control(self):
         try:

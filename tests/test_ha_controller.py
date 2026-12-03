@@ -1,5 +1,6 @@
 """Run in the Home Assistant Python environment with the repository on sys.path."""
 from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 import unittest
 from unittest.mock import AsyncMock, Mock
 
@@ -38,6 +39,22 @@ class PolicyTest(unittest.TestCase):
         p = calculate(no_meter, -0.01, 97.7, -1100, 1000, Probe(), 5)
         self.assertEqual(p.watts, 1600)
         self.assertEqual(calculate(no_meter, -0.01, 98, -1100, 1000, Probe(), 5).watts, 1100)
+
+    def test_appliance_covered_by_battery_during_curtailment(self):
+        def plan(solar, grid, limit, battery=1800, load=2210):
+            data = replace(READ, enabled=True, solar=solar, grid=grid, limit=limit)
+            return calculate(data, -0.1, 100, battery, load, Probe(), 0)
+
+        first = plan(410, 0, 410)
+        self.assertEqual((first.target, first.watts), (2310, 1410))
+        self.assertEqual(plan(1410, 0, first.watts).watts, 2310)
+        # The fast Envoy readings catch up before the next Powerwall sample.
+        self.assertEqual(plan(2210, 0, 2310).target, 2310)
+        self.assertEqual(plan(410, 600, 1410, battery=500).target, 1610)
+        self.assertEqual(plan(410, 0, 410, load=None).target, 510)
+        # The heater switches off while the last discharge reading is still high.
+        stopped = plan(2200, -1800, 2310)
+        self.assertEqual((stopped.target, stopped.watts), (500, 1310))
 
     def test_lan_meter_history_and_mapping(self):
         rows = [{"eid": 2, "activePower": -600, "timestamp": 140}, {"eid": 1, "activePower": 800, "timestamp": 142}]
@@ -95,6 +112,27 @@ class ControlTest(unittest.IsolatedAsyncioTestCase):
         c.data = View()
         c.async_set_updated_data = Mock(side_effect=lambda v: setattr(c, "data", v))
         c.input_value = {"price":-0.12, "battery":0, "soc":100, "load":5000}.__getitem__
+
+    def test_meter_proposal_uses_recent_battery_and_load_reports(self):
+        c = self.c
+        del c.input_value  # Use the real HA state and unit conversion.
+        c.entry.data = {k: k for k in ("price", "soc", "battery", "load")}
+        now = datetime.now(timezone.utc)
+        states = {key: Mock(state=str(value), attributes={"unit_of_measurement": unit},
+                            last_reported=now - timedelta(seconds=60))
+                  for key, value, unit in (("load", 2.21, "kW"), ("battery", 1.8, "kW"),
+                                           ("price", -0.1, "$/kWh"), ("soc", 99, "%"))}
+        c.hass.states.get.side_effect = states.get
+        data = replace(READ, enabled=True, solar=410, grid=0, limit=410)
+        decision, _, inputs = c.proposal(data)
+        self.assertEqual((decision.target, inputs["load_w"]), (2310, 2210))
+        for key in ("load", "battery"):
+            with self.subTest(stale=key):
+                states[key].last_reported = now - timedelta(seconds=100)
+                self.assertEqual(c.proposal(data)[0].target, 510)
+                states[key].last_reported = now
+        states["load"].state = "unavailable"
+        self.assertEqual(c.proposal(data)[0].target, 510)
 
     async def test_failover_then_prefer_bridge_again(self):
         c = self.c
